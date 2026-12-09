@@ -6,7 +6,8 @@ const API_BASE_URL = import.meta.env.PROD ? '/api' : apiBaseUrl(import.meta.env.
 
 const client = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 20000,
+  // The hosted backend can take over a minute to wake after being idle.
+  timeout: 90000,
 })
 
 // Normalize errors so components can just read `err.message`

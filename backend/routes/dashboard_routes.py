@@ -1,4 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait
+from threading import Lock
 from flask import Blueprint, jsonify
 from services import stock_service
 from services import database
@@ -11,6 +12,13 @@ MARKET_INDEXES = {
     "^IXIC": "NASDAQ",
     "^NSEI": "NIFTY 50",
 }
+
+# Keep a fixed pool across requests. A request-scoped executor waits for slow
+# workers on exit, even after a timeout. Share unfinished work across refreshes.
+_executor = ThreadPoolExecutor(max_workers=len(MARKET_INDEXES))
+_futures = {}
+_futures_lock = Lock()
+INDEX_WAIT_SECONDS = 10
 
 
 def _fetch_index(symbol, name):
@@ -31,12 +39,22 @@ def _fetch_index(symbol, name):
 
 @dashboard_bp.route("/overview", methods=["GET"])
 def market_overview():
-    with ThreadPoolExecutor(max_workers=len(MARKET_INDEXES)) as executor:
-        futures = {
-            executor.submit(_fetch_index, symbol, name): symbol
-            for symbol, name in MARKET_INDEXES.items()
+    with _futures_lock:
+        futures = {}
+        for symbol, name in MARKET_INDEXES.items():
+            future = _futures.get(symbol)
+            if future is None or future.done():
+                future = _futures[symbol] = _executor.submit(_fetch_index, symbol, name)
+            futures[symbol] = future
+
+    done, _ = wait(futures.values(), timeout=INDEX_WAIT_SECONDS)
+    results = {
+        symbol: future.result() if future in done else {
+            "symbol": symbol, "name": MARKET_INDEXES[symbol],
+            "error": "Market data is taking too long. Please refresh in a moment.",
         }
-        results = {futures[f]: f.result() for f in as_completed(futures)}
+        for symbol, future in futures.items()
+    }
 
     # preserve original display order
     indexes = [results[symbol] for symbol in MARKET_INDEXES]
