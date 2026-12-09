@@ -71,5 +71,3 @@ export const watchlistApi = {
   add: (symbol) => client.post('/watchlist', { symbol }).then((r) => rememberWatchlist(r.data)),
   remove: (symbol) => client.delete(`/watchlist/${symbol}`).then((r) => rememberWatchlist(r.data)),
 }
-
-export default client

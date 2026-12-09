@@ -66,5 +66,5 @@ def market_overview():
     return jsonify({
         "marketIndexes": indexes,
         "watchlistCount": len(watchlist),
-        "recentAnalyses": analyses[:5],
+        "recentAnalyses": analyses,
     })
