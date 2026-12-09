@@ -9,20 +9,22 @@ export default function Dashboard() {
   const [watchlist, setWatchlist] = useState([])
   const [upcoming, setUpcoming] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [overviewError, setOverviewError] = useState('')
+  const [watchlistError, setWatchlistError] = useState('')
+  const [upcomingError, setUpcomingError] = useState('')
   const [watchlistLoading, setWatchlistLoading] = useState(true)
   const [upcomingLoading, setUpcomingLoading] = useState(true)
 
   useEffect(() => {
     let active = true
     dashboardApi.getOverview().then((value) => { if (active) setOverview(value) })
-      .catch((err) => { if (active) setError(err.message) })
+      .catch((err) => { if (active) setOverviewError(err.message) })
       .finally(() => { if (active) setLoading(false) })
     watchlistApi.get().then((value) => { if (active) setWatchlist(value.watchlist || []) })
-      .catch((err) => { if (active) setError(err.message) })
+      .catch((err) => { if (active) setWatchlistError(err.message) })
       .finally(() => { if (active) setWatchlistLoading(false) })
     earningsApi.getUpcomingForWatchlist().then((value) => { if (active) setUpcoming(value.upcoming || []) })
-      .catch((err) => { if (active) setError(err.message) })
+      .catch((err) => { if (active) setUpcomingError(err.message) })
       .finally(() => { if (active) setUpcomingLoading(false) })
 
   return () => { active = false }
@@ -38,7 +40,7 @@ export default function Dashboard() {
         <p className="text-sm text-slate-500 mt-1">Your market snapshot at a glance.</p>
       </div>
 
-      <ErrorBox message={error} />
+      <ErrorBox message={overviewError} />
 
       <section>
         <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-3">Market Overview</h2>
@@ -64,7 +66,8 @@ export default function Dashboard() {
                   </div>
                 </>
               )}
-              {idx.fetchedAt && <p className="text-xs text-slate-400 mt-2">{idx.stale ? 'Saved data · ' : 'Fetched · '}{new Date(idx.fetchedAt).toLocaleTimeString()}</p>}
+              {idx.fetchedAt && <p className="text-xs text-slate-400 mt-2">{idx.stale ? 'Saved data · ' : 'Fetched · '}{new Date(idx.fetchedAt).toLocaleString()}</p>}
+              {<p className="text-xs text-slate-400 mt-1">Price as of: {idx.priceAsOf ? new Date(idx.priceAsOf).toLocaleString() : 'Source time unavailable'}</p>}
             </div>
           ))}
         </div>
@@ -78,7 +81,7 @@ export default function Dashboard() {
             </h2>
             <Link to="/watchlist" className="text-xs text-brand-600 font-medium">View all</Link>
           </div>
-          {watchlistLoading ? <Loading label="Loading watchlist..." /> : watchlist.length === 0 ? (
+          {watchlistLoading ? <Loading label="Loading watchlist..." /> : watchlistError ? <ErrorBox message={watchlistError} /> : watchlist.length === 0 ? (
             <p className="text-sm text-slate-400">No stocks on your watchlist yet.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -88,7 +91,8 @@ export default function Dashboard() {
                     {w.symbol}
                   </Link>
                   <span className="text-sm text-slate-500">
-                    {w.currentPrice ? formatCurrency(w.currentPrice, w.currency) : '—'}
+                    {w.currentPrice ? formatCurrency(w.currentPrice, w.currency) : 'Price unavailable'}
+                    <span className="block text-xs">{w.stale ? 'Saved data · ' : ''}{w.priceAsOf ? new Date(w.priceAsOf).toLocaleString() : 'Source time unavailable'}</span>
                   </span>
                 </li>
               ))}
@@ -100,7 +104,7 @@ export default function Dashboard() {
           <h2 className="flex items-center gap-1.5 font-semibold text-slate-800 mb-3">
             <CalendarClock className="w-4 h-4 text-brand-600" /> Upcoming Earnings
           </h2>
-          {upcomingLoading ? <Loading label="Loading earnings..." /> : upcoming.length === 0 ? (
+          {upcomingLoading ? <Loading label="Loading earnings..." /> : upcomingError ? <ErrorBox message={upcomingError} /> : upcoming.length === 0 ? (
             <p className="text-sm text-slate-400">No upcoming earnings tracked. Add stocks to your watchlist.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -109,7 +113,7 @@ export default function Dashboard() {
                   <Link to={`/stock/${e.symbol}`} className="text-sm font-medium text-slate-700 hover:text-brand-600">
                     {e.symbol}
                   </Link>
-                  <span className="text-sm text-slate-500">{e.nextEarningsDate || 'TBA'}</span>
+                  <span className="text-sm text-slate-500">{e.status === 'unavailable' ? 'Could not load date' : e.nextEarningsDate || 'Date unknown'}</span>
                 </li>
               ))}
             </ul>
@@ -121,7 +125,7 @@ export default function Dashboard() {
         <h2 className="flex items-center gap-1.5 font-semibold text-slate-800 mb-3">
           <Sparkles className="w-4 h-4 text-brand-600" /> Recent AI Analyses
         </h2>
-        {loading ? <Loading label="Loading recent analyses..." /> : (recentAnalyses.length === 0) ? (
+        {loading ? <Loading label="Loading recent analyses..." /> : overviewError ? <ErrorBox message={overviewError} /> : (recentAnalyses.length === 0) ? (
           <p className="text-sm text-slate-400">No analyses generated yet. Search a stock to get started.</p>
         ) : (
           <ul className="divide-y divide-slate-100">

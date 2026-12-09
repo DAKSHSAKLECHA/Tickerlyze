@@ -70,7 +70,7 @@ export default function Earnings() {
                 <CalendarClock className="w-4 h-4 text-brand-600" />
                 <span className="text-sm font-semibold text-slate-800">{e.symbol}</span>
               </div>
-              <span className="text-sm text-slate-500">{e.nextEarningsDate || 'Not scheduled'}</span>
+              <span className="text-sm text-slate-500">{e.status === 'unavailable' ? 'Could not load date' : e.nextEarningsDate || 'Date unknown'}</span>
             </Link>
           ))}
         </div>

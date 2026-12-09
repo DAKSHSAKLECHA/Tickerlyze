@@ -1,4 +1,4 @@
-from concurrent.futures import ThreadPoolExecutor
+from services.bounded_work import fanout
 from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request, abort
 from services import stock_service, database
@@ -17,8 +17,11 @@ def get_watchlist():
     items = database.watchlist()
     if request.args.get('symbolsOnly') == 'true' or not items:
         return jsonify(watchlist=items)
-    with ThreadPoolExecutor(max_workers=min(len(items), 4)) as pool:
-        return jsonify(watchlist=list(pool.map(_enrich, items)))
+    by_symbol = {item['symbol']: item for item in items}
+    enriched = fanout.batch(list(by_symbol), lambda symbol: ('quote', symbol),
+        lambda symbol: _enrich(by_symbol[symbol]),
+        lambda symbol: {**by_symbol[symbol], 'priceUnavailable': True}, timeout=10)
+    return jsonify(watchlist=enriched)
 
 @watchlist_bp.post('')
 def add_to_watchlist():

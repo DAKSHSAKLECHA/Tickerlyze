@@ -1,5 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor
-from flask import Blueprint, jsonify, request
+from services.bounded_work import fanout
+from flask import Blueprint, jsonify
 from services import stock_service
 from services import database
 
@@ -13,8 +13,9 @@ def get_earnings(symbol):
     symbol = valid_symbol(symbol)
     try:
         next_date = stock_service.get_next_earnings_date(symbol)
-        return jsonify({"symbol": symbol.upper(), "nextEarningsDate": next_date})
-    except Exception as e:
+        return jsonify({"symbol": symbol.upper(), "nextEarningsDate": next_date,
+                        "status": "available" if next_date else "unknown"})
+    except Exception:
         return jsonify({"error": "Earnings dates are temporarily unavailable."}), 503
 
 
@@ -22,8 +23,13 @@ def _fetch_earnings(symbol):
     try:
         next_date = stock_service.get_next_earnings_date(symbol)
     except Exception:
-        next_date = None
-    return {"symbol": symbol, "nextEarningsDate": next_date}
+        return _unavailable(symbol)
+    return {"symbol": symbol, "nextEarningsDate": next_date,
+            "status": "available" if next_date else "unknown"}
+
+
+def _unavailable(symbol):
+    return {"symbol": symbol, "nextEarningsDate": None, "status": "unavailable"}
 
 
 @earnings_bp.route("/watchlist/upcoming", methods=["GET"])
@@ -35,8 +41,8 @@ def upcoming_for_watchlist():
     if not symbols:
         return jsonify({"upcoming": []})
 
-    with ThreadPoolExecutor(max_workers=min(len(symbols), 8)) as executor:
-        results = list(executor.map(_fetch_earnings, symbols))
+    results = fanout.batch(symbols, lambda symbol: ('earnings', symbol),
+                           _fetch_earnings, _unavailable, timeout=10)
 
     results.sort(key=lambda r: (r["nextEarningsDate"] is None, r["nextEarningsDate"]))
     return jsonify({"upcoming": results})

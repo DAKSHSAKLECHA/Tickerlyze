@@ -44,7 +44,7 @@ export default function StockQuoteCard({ quote }) {
 
       {quote.fetchedAt && <p className="text-xs text-slate-500 mt-3">
         {quote.stale ? 'Saved data; live refresh unavailable. Fetched ' : 'Data fetched '}
-        {new Date(quote.fetchedAt).toLocaleString()}. Prices may be delayed. {quote.priceAsOf && `Latest available price time: ${new Date(quote.priceAsOf).toLocaleString()}.`}
+        {new Date(quote.fetchedAt).toLocaleString()}. Prices may be delayed. {quote.priceAsOf ? `Latest available price time: ${new Date(quote.priceAsOf).toLocaleString()}.` : 'Source price time unavailable; do not assume this is a current price.'}
       </p>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
         {metrics.map((m) => (

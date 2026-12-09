@@ -5,20 +5,27 @@ from flask import Blueprint, current_app, jsonify, request
 from config import Config
 from services import stock_service, ai_service, database
 from utils.validation import symbol as valid_symbol
+from services.bounded_work import WorkPool
 
 ai_bp = Blueprint('ai', __name__, url_prefix='/api/ai')
 _lock = RLock()
 _pending = {}
 _retry_after = {}
 _CACHE_SECONDS = 6 * 3600
+_workers = WorkPool(workers=2, capacity=2)
+_AI_WAIT_SECONDS = 50
 
 def _current_saved(symbol):
     record = database.analysis(symbol)
     analysis = record.get('analysis') if isinstance(record, dict) else None
-    return record if isinstance(analysis, dict) and analysis.get('schemaVersion') == 2 else None
+    return record if (isinstance(analysis, dict) and analysis.get('schemaVersion') == 2
+                      and analysis.get('methodVersion') == ai_service.METHOD_VERSION) else None
 
 def _recover(symbol, message):
-    saved = _current_saved(symbol)
+    try:
+        saved = _current_saved(symbol)
+    except Exception:
+        saved = None
     if saved:
         return {**saved, 'cached': True, 'notice': message + ' Showing saved AI research from the displayed generation time.'}
     return {'symbol': symbol, 'analysis': None, 'status': 'unavailable', 'notice': message}
@@ -29,7 +36,9 @@ def _generate_record(symbol):
     record = {'symbol': symbol, 'name': quote.get('shortName'), 'analysis': analysis,
               'generatedAt': datetime.now(timezone.utc).isoformat(), 'priceAtAnalysis': quote.get('currentPrice'),
               'marketDataFetchedAt': quote.get('fetchedAt'), 'marketDataStale': bool(quote.get('stale')),
-              'provider': 'OpenRouter free models'}
+              'priceAsOf': quote.get('priceAsOf'),
+              'provider': analysis.get('provider'), 'model': analysis.get('model'),
+              'methodVersion': ai_service.METHOD_VERSION}
     database.save_analysis(record)
     return record
 
@@ -78,22 +87,27 @@ def analyze_stock(symbol):
             return jsonify(future.result(timeout=45))
         except TimeoutError:
             return jsonify(_recover(symbol, 'Research is still being prepared. Please check again shortly.'))
+    result = {'symbol': symbol, 'analysis': None, 'status': 'unavailable',
+              'notice': 'Research is unavailable. Please retry shortly.'}
     try:
-        result = _generate_record(symbol)
-    except Exception as exc:
-        message = (str(exc) if isinstance(exc, ai_service.AIServiceError)
-                   else 'Fresh AI research is temporarily unavailable. Please try shortly.')
-        result = _recover(symbol, message)
+        try:
+            result = _workers.run(('analysis', symbol), lambda: _generate_record(symbol), timeout=_AI_WAIT_SECONDS)
+        except Exception as exc:
+            message = (str(exc) if isinstance(exc, ai_service.AIServiceError)
+                       else 'Fresh AI research is temporarily unavailable. Please try shortly.')
+            result = _recover(symbol, message)
+            with _lock:
+                _retry_after[symbol] = (now + (300 if getattr(exc, 'status_code', 0) == 429 else 60), message)
+                for key in list(_retry_after):
+                    if _retry_after[key][0] <= now:
+                        del _retry_after[key]
+                while len(_retry_after) > 256:
+                    del _retry_after[next(iter(_retry_after))]
+    finally:
         with _lock:
-            _retry_after[symbol] = (now + (300 if getattr(exc, 'status_code', 0) == 429 else 60), message)
-            for key in list(_retry_after):
-                if _retry_after[key][0] <= now:
-                    del _retry_after[key]
-            while len(_retry_after) > 256:
-                del _retry_after[next(iter(_retry_after))]
-    with _lock:
-        future.set_result(result)
-        _pending.pop(symbol, None)
+            if not future.done():
+                future.set_result(result)
+            _pending.pop(symbol, None)
     return jsonify(result)
 
 @ai_bp.get('/analyses/<symbol>')

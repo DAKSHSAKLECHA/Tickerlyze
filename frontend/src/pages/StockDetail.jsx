@@ -73,11 +73,11 @@ function StockDetailContent({ symbol }) {
     }).catch((err) => { if (active) setWatchlistError(err.message) })
     aiApi.getForSymbol(symbol, options).then((saved) => {
       if (active && saved && !analysisRequested.current) {
-        if (saved.analysis?.schemaVersion === 2) {
+        if (saved.analysis?.methodVersion === 'grounded-facts-3') {
           setAnalysis(saved.analysis)
           setAnalysisGeneratedAt(saved.generatedAt)
         }
-        setAnalysisNotice(saved.notice || (saved.analysis && saved.analysis.schemaVersion !== 2 ? 'The saved summary needs updating. Generate a new grounded analysis.' : ''))
+        setAnalysisNotice(saved.notice || (saved.analysis && saved.analysis.methodVersion !== 'grounded-facts-3' ? 'The saved summary needs updating. Generate a new grounded analysis.' : ''))
       }
     }).catch(() => {})
     return () => { active = false; if (epoch.current === requestEpoch) epoch.current++; controller.abort() }
@@ -91,11 +91,11 @@ function StockDetailContent({ symbol }) {
     try {
       const result = await aiApi.analyze(symbol, Boolean(analysis))
       if (epoch.current !== requestedEpoch) return
-      if (result.analysis?.schemaVersion === 2) {
+      if (result.analysis?.methodVersion === 'grounded-facts-3') {
         setAnalysis(result.analysis)
         setAnalysisGeneratedAt(result.generatedAt)
       }
-      setAnalysisNotice(result.notice || (result.analysis && result.analysis.schemaVersion !== 2 ? 'Please deploy the updated backend to use grounded AI analysis.' : ''))
+      setAnalysisNotice(result.notice || (result.analysis && result.analysis.methodVersion !== 'grounded-facts-3' ? 'Please deploy the updated backend to use grounded AI analysis.' : ''))
     } catch {
       if (epoch.current === requestedEpoch) setAnalysisNotice('AI research is taking longer than usual. Please retry shortly; your saved analysis remains available.')
     } finally {
@@ -162,8 +162,9 @@ function StockDetailContent({ symbol }) {
             <div className="card flex flex-col items-center justify-center text-center py-10 gap-3">
               <Sparkles className="w-8 h-8 text-brand-500" />
               <p className="text-sm text-slate-500 max-w-sm">
-                Get a grounded summary, supporting factors, concerns, and missing information for {symbol.toUpperCase()}.
+                Summarize supplied facts, supporting observations, concerns, and missing information for {symbol.toUpperCase()}.
               </p>
+              <p className="text-xs text-slate-500 max-w-sm">Public market facts are sent through OpenRouter to a free AI provider with restricted data handling. No-data-retention routing may limit availability. <a href="/privacy" className="text-brand-700">Privacy &amp; data use</a></p>
               <button
                 onClick={handleAnalyze}
                 disabled={analyzing}

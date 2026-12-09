@@ -26,14 +26,15 @@ def connection():
     if remote:
         import psycopg
         from psycopg.rows import dict_row
-        conn = psycopg.connect(Config.DATABASE_URL, row_factory=dict_row, connect_timeout=8)
+        conn = psycopg.connect(Config.DATABASE_URL, row_factory=dict_row, connect_timeout=3,
+                               options='-c statement_timeout=3000 -c lock_timeout=2000')
         identity = Config.DATABASE_URL
     else:
         path = Path(Config.STORAGE_DIR) / 'tickerlyze.db'
         path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(path, timeout=10)
+        conn = sqlite3.connect(path, timeout=3)
         conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA busy_timeout=10000')
+        conn.execute('PRAGMA busy_timeout=3000')
         identity = str(path.resolve())
     def execute(sql, params=()):
         return conn.execute(sql.replace('?', '%s') if remote else sql, params)
@@ -55,6 +56,7 @@ def connection():
 def init_database():
     with connection():
         pass
+
 
 def watchlist():
     with connection() as execute:

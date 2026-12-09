@@ -43,19 +43,22 @@ def get_quote(ticker_symbol):
     current_price = _safe_get(info, "currentPrice", "regularMarketPrice")
     previous_close = _safe_get(info, "regularMarketPreviousClose", "previousClose")
     currency = info.get("currency")
+    price_as_of = (datetime.fromtimestamp(info['regularMarketTime'], timezone.utc).isoformat()
+                   if isinstance(info.get('regularMarketTime'), (int, float)) else None)
     if current_price is None:
         history = ticker.history(period="5d", auto_adjust=False, raise_errors=True, timeout=8)
         closes = history["Close"].dropna() if not history.empty else None
         if closes is None or closes.empty:
             raise MarketDataUnavailable("No recent prices available for this ticker.")
         current_price = float(closes.iloc[-1])
+        price_as_of = closes.index[-1].isoformat()
         if len(closes) >= 2:
             previous_close = float(closes.iloc[-2])
         currency = currency or ticker.history_metadata.get("currency")
 
     quote = {
         "symbol": ticker_symbol,
-        "priceAsOf": datetime.fromtimestamp(info["regularMarketTime"], timezone.utc).isoformat() if isinstance(info.get("regularMarketTime"), (int, float)) else None,
+        "priceAsOf": price_as_of,
         "shortName": info.get("shortName") or info.get("longName") or ticker_symbol,
         "sector": info.get("sector"),
         "industry": info.get("industry"),

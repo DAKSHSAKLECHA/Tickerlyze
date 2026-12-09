@@ -9,7 +9,7 @@ class Config:
     TRUST_PROXY_COUNT = int(os.getenv('TRUST_PROXY_COUNT', '0'))
     AI_DAILY_LIMIT = int(os.getenv('AI_DAILY_LIMIT', '20'))
     WATCHLIST_LIMIT = 30
-    FLASK_DEBUG = os.getenv('FLASK_DEBUG', 'False').lower() == 'true'
+    APP_ENV = os.getenv('APP_ENV', 'production')
     PORT = int(os.getenv('PORT', '5000'))
     CORS_ORIGINS = [origin.strip().rstrip('/') for origin in os.getenv('CORS_ORIGINS', 'http://localhost:5173').split(',') if origin.strip()]
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))

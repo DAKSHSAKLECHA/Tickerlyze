@@ -10,7 +10,7 @@ function Section({ icon: Icon, title, items, empty, tone }) {
 }
 
 export default function AIAnalysisCard({ analysis, generatedAt }) {
-  if (!analysis || analysis.schemaVersion !== 2) return null
+  if (!analysis || analysis.schemaVersion !== 2 || analysis.methodVersion !== 'grounded-facts-3') return null
   return <div className="card space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-1.5 text-slate-800 font-semibold"><Sparkles className="w-4 h-4 text-brand-600" />AI Analysis</h2>
@@ -19,13 +19,15 @@ export default function AIAnalysisCard({ analysis, generatedAt }) {
     <section><h3 className="text-sm font-semibold text-slate-800">Summary</h3><p className="text-sm text-slate-700 leading-relaxed mt-2">{analysis.companySummary}</p></section>
     <p className="rounded-xl bg-slate-50 px-3 py-3 text-sm text-slate-600">{analysis.assessmentNote}</p>
     <div className="grid sm:grid-cols-2 gap-5">
-      <Section icon={CheckCircle2} title="Supporting Factors" items={analysis.supportingFactors} empty="No supporting financial factors can be established from the supplied data." tone="positive" />
-      <Section icon={AlertTriangle} title="Concerns" items={analysis.concerns} empty="No specific concerns can be established from these fields. This is not a low-risk rating." tone="concern" />
+      <Section icon={CheckCircle2} title="All Supplied Supporting Factors" items={analysis.supportingFactors} empty="No supporting observations are available in these supplied fields." tone="positive" />
+      <Section icon={AlertTriangle} title="All Supplied Concerns" items={analysis.concerns} empty="These supplied fields contain no listed concerns. Other risks may exist; this is not a low-risk rating." tone="concern" />
       <div className="sm:col-span-2"><Section icon={CircleHelp} title="Missing Information" items={analysis.missingInformation} empty="The selected fields are available. Company filings and independent sources have not been checked." tone="neutral" /></div>
     </div>
     <div className="border-t border-slate-100 pt-3 text-xs text-slate-500 space-y-1">
       {analysis.sourceFetchedAt && <p>{analysis.sourceStale ? 'Saved market data was used. Fetched ' : 'Market data fetched '}{new Date(analysis.sourceFetchedAt).toLocaleString()}.</p>}
-      <p>AI selects observations from the supplied data. Numbers and displayed statements are assembled from those fields. No independent news research. Not a buy/sell recommendation.</p>
+      <p>Price as of: {analysis.priceAsOf ? new Date(analysis.priceAsOf).toLocaleString() : 'Source time unavailable; do not assume the price is current'}.</p>
+      <p>Model: {analysis.model || 'Unavailable'} · Provider: {analysis.provider || 'Unavailable'} · Method: {analysis.methodVersion}</p>
+      <p>AI selects summary highlights. All supplied supporting observations and concerns are shown. Numbers and statements are assembled from those fields. No independent news research. Not a buy/sell recommendation.</p>
     </div>
   </div>
 }

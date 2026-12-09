@@ -62,7 +62,7 @@ export default function Watchlist() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Watchlist</h1>
-        <p className="text-sm text-slate-500 mt-1">Track the stocks you care about. This demo uses one shared watchlist.</p>
+        <p className="text-sm text-slate-500 mt-1">Public portfolio demo: everyone can view and update this shared watchlist.</p>
       </div>
 
       <form onSubmit={handleAdd} className="flex gap-2">
@@ -100,7 +100,8 @@ export default function Watchlist() {
                 <div className="text-xs text-slate-400">{w.shortName || w.error || ''}</div>
               </Link>
               <div className="text-sm text-slate-600 mr-4">
-                {w.currentPrice ? formatCurrency(w.currentPrice, w.currency) : '—'}
+                {w.currentPrice ? formatCurrency(w.currentPrice, w.currency) : 'Price unavailable'}
+                <span className="block text-xs text-slate-500">{w.stale ? 'Saved data · ' : ''}Price as of: {w.priceAsOf ? new Date(w.priceAsOf).toLocaleString() : 'Source time unavailable'}</span>
               </div>
               <button
                 onClick={() => handleRemove(w.symbol)}

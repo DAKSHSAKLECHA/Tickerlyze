@@ -6,6 +6,9 @@ from threading import RLock
 from time import monotonic, sleep
 import requests
 from config import Config
+from services import database
+
+METHOD_VERSION = 'grounded-facts-3'
 
 class AIServiceError(Exception):
     def __init__(self, message, status_code=503):
@@ -93,7 +96,8 @@ def _evidence(quote):
             if any(not _number(quote.get(field)) for field in ('eps', 'revenueGrowth', 'debtToEquity'))
             else 'These are reported observations, not a financial-strength rating or a valuation conclusion.')
     return dict(summary=summary, supporting=supporting, concerns=concerns,
-                missing=missing, note=note, fetchedAt=quote.get('fetchedAt'), stale=bool(quote.get('stale')))
+                missing=missing, note=note, fetchedAt=quote.get('fetchedAt'), stale=bool(quote.get('stale')),
+                priceAsOf=quote.get('priceAsOf'))
 
 _catalog_lock = RLock()
 _catalog = (0, [])
@@ -161,10 +165,14 @@ def _parse_analysis(text, evidence):
         selected[group] = [evidence[group][value] for value in ids]
     # Free-form model prose is never rendered. The AI chooses relevance;
     # displayed statements and numbers come only from validated input fields.
-    return dict(schemaVersion=2, companySummary=' '.join(selected['summary']),
-                supportingFactors=selected['supporting'], concerns=selected['concerns'],
+    return dict(schemaVersion=2, methodVersion=METHOD_VERSION,
+                companySummary=' '.join(selected['summary']),
+                supportingFactors=list(evidence['supporting'].values()), concerns=list(evidence['concerns'].values()),
+                selectedFactIds={name: data[name] for name in ('summaryFactIds', 'supportingFactIds', 'concernFactIds')},
+                evidenceCatalog={name: evidence[name] for name in ('summary', 'supporting', 'concerns')},
                 missingInformation=evidence['missing'], assessmentNote=evidence['note'],
-                sourceFetchedAt=evidence['fetchedAt'], sourceStale=evidence['stale'])
+                sourceFetchedAt=evidence['fetchedAt'], sourceStale=evidence['stale'],
+                priceAsOf=evidence.get('priceAsOf'))
 
 def generate_analysis(quote):
     if not Config.OPENROUTER_API_KEY:
@@ -185,12 +193,16 @@ def generate_analysis(quote):
         if attempt:
             sleep(0.5)
         try:
+            allowed, _ = database.consume('ai:provider-attempts', Config.AI_DAILY_LIMIT, 86400)
+            if not allowed:
+                raise AIServiceError('The daily AI request budget is exhausted. Saved research remains available.', 429)
             response = requests.post('https://openrouter.ai/api/v1/chat/completions',
                 headers={'Authorization': f'Bearer {Config.OPENROUTER_API_KEY}'},
                 json={'model': model, 'messages': [{'role': 'user', 'content': prompt}],
                       'response_format': {'type': 'json_object'}, 'max_tokens': 2048,
                       'reasoning': {'enabled': False, 'exclude': True},
-                      'provider': {'allow_fallbacks': True}},
+                      'provider': {'allow_fallbacks': True, 'data_collection': 'deny', 'zdr': True,
+                                   'max_price': {'prompt': 0, 'completion': 0}}},
                 timeout=(3, min(18, max(1, remaining - 4))))
             if response.status_code in (401, 403):
                 raise AIServiceError('Free AI connection needs attention. Check the backend OpenRouter API key.')
@@ -223,7 +235,10 @@ def generate_analysis(quote):
                 last_error = AIServiceError('This free model returned an empty answer. Trying another compatible model may help.')
                 continue
             try:
-                return _parse_analysis(text, evidence)
+                analysis = _parse_analysis(text, evidence)
+                analysis['model'] = body['model'] if isinstance(body.get('model'), str) else model
+                analysis['provider'] = body['provider'] if isinstance(body.get('provider'), str) else 'Not supplied by OpenRouter'
+                return analysis
             except AIServiceError as exc:
                 last_error = exc
         except requests.Timeout:

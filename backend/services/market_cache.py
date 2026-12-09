@@ -1,6 +1,6 @@
 """Bounded process-local cache with per-key request sharing and stale fallback."""
 from collections import OrderedDict
-from concurrent.futures import Future
+from concurrent.futures import Future, TimeoutError
 from copy import deepcopy
 from datetime import datetime, timezone
 from functools import wraps
@@ -9,6 +9,7 @@ from time import monotonic, time
 import json
 import logging
 from services import database
+from services.bounded_work import providers
 
 class StockNotFoundError(Exception):
     pass
@@ -66,11 +67,16 @@ def cached_market_data(ttl=300, stale_ttl=0):
                 future = _inflight.get(key)
                 owner = future is None
                 if owner:
+                    if len(_inflight) >= 16:
+                        return fallback(entry)
                     future = _inflight[key] = Future()
             if not owner:
-                return deepcopy(future.result())
+                try:
+                    return deepcopy(future.result(timeout=10))
+                except TimeoutError:
+                    return fallback(entry)
             try:
-                value = func(*args, **kwargs)
+                value = providers.run(key, lambda: func(*args, **kwargs), timeout=9)
                 with _lock:
                     entry = dict(value=deepcopy(value), expires=monotonic() + ttl,
                                  fetchedAt=datetime.now(timezone.utc).isoformat())

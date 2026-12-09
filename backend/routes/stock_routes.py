@@ -15,7 +15,7 @@ def search_stocks():
         return jsonify({"results": results})
     except stock_service.MarketDataUnavailable as e:
         return jsonify({"error": str(e)}), 503, {"Retry-After": "120"}
-    except Exception as e:
+    except Exception:
         return jsonify({"error": "Market data is temporarily unavailable."}), 503
 
 
@@ -29,7 +29,7 @@ def get_stock(symbol):
         return jsonify({"error": str(e)}), 404
     except stock_service.MarketDataUnavailable as e:
         return jsonify({"error": str(e)}), 503, {"Retry-After": "120"}
-    except Exception as e:
+    except Exception:
         return jsonify({"error": "Market data is temporarily unavailable."}), 503
 
 
@@ -47,5 +47,5 @@ def get_stock_history(symbol):
         return jsonify({"error": str(e)}), 404
     except stock_service.MarketDataUnavailable as e:
         return jsonify({"error": str(e)}), 503, {"Retry-After": "120"}
-    except Exception as e:
+    except Exception:
         return jsonify({"error": "Market data is temporarily unavailable."}), 503

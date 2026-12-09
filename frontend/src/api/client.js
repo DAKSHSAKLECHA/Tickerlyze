@@ -39,7 +39,7 @@ export const stockApi = {
 }
 
 export const aiApi = {
-  analyze: (symbol, refresh = false) => client.post(`/ai/analyze/${symbol}`, { refresh }, { timeout: 60000 }).then((r) => r.data),
+  analyze: (symbol, refresh = false) => client.post(`/ai/analyze/${symbol}`, { refresh }).then((r) => r.data),
   getForSymbol: (symbol, options = {}) => client.get(`/ai/analyses/${symbol}`, options).then((r) => r.data),
 }
 

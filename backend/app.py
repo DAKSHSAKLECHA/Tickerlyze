@@ -9,12 +9,20 @@ from routes.ai_routes import ai_bp
 from routes.earnings_routes import earnings_bp
 from routes.watchlist_routes import watchlist_bp
 from routes.dashboard_routes import dashboard_bp
+from urllib.parse import parse_qs, urlparse
 
 def create_app(test_config=None):
     app = Flask(__name__)
-    app.config.update(MAX_CONTENT_LENGTH=8192, RATE_LIMIT_ENABLED=True)
+    app.config.update(MAX_CONTENT_LENGTH=8192, RATE_LIMIT_ENABLED=True,
+        PRODUCTION=Config.APP_ENV != 'development')
     if test_config:
         app.config.update(test_config)
+    if app.config['PRODUCTION'] and Config.DATABASE_URL:
+        tls = parse_qs(urlparse(Config.DATABASE_URL).query).get('sslmode', [''])[0]
+        if tls not in ('require', 'verify-ca', 'verify-full'):
+            raise RuntimeError('Hosted PostgreSQL requires sslmode=require or stronger.')
+    if '*' in Config.CORS_ORIGINS:
+        raise RuntimeError('CORS_ORIGINS must contain explicit trusted origins.')
     if Config.TRUST_PROXY_COUNT:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=Config.TRUST_PROXY_COUNT, x_proto=Config.TRUST_PROXY_COUNT)
     CORS(app, origins=Config.CORS_ORIGINS)
@@ -25,8 +33,11 @@ def create_app(test_config=None):
 
     @app.before_request
     def protect_api():
-        if not request.path.startswith('/api/') or request.path == '/api/health' or request.method == 'OPTIONS':
+        if not request.path.startswith('/api/') or request.method == 'OPTIONS':
             return None
+        origin = request.headers.get('Origin')
+        if origin and origin not in Config.CORS_ORIGINS:
+            return jsonify(error='This origin is not allowed.'), 403
         if app.config['RATE_LIMIT_ENABLED']:
             allowed, retry = database.consume('http:' + (request.remote_addr or 'unknown'), 180, 60)
             if not allowed:
@@ -36,14 +47,18 @@ def create_app(test_config=None):
     def response_headers(response):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+        if app.config['PRODUCTION']:
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         if request.path.startswith('/api/'):
+            response.headers['Content-Security-Policy'] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
             response.headers['Cache-Control'] = 'no-store'
         return response
 
     @app.get('/api/health')
     def health():
-        database.init_database()
-        return jsonify(status='ok', version='2.0', storage='postgresql' if Config.DATABASE_URL else 'sqlite')
+        return jsonify(status='ok')
 
     @app.errorhandler(HTTPException)
     def http_error(error):
@@ -65,4 +80,4 @@ def __getattr__(name):
     raise AttributeError(name)
 
 if __name__ == '__main__':
-    create_app().run(host='0.0.0.0', port=Config.PORT, debug=Config.FLASK_DEBUG)
+    create_app().run(host='127.0.0.1', port=Config.PORT, debug=False)
