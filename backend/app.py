@@ -1,3 +1,4 @@
+import os
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
@@ -80,4 +81,6 @@ def __getattr__(name):
     raise AttributeError(name)
 
 if __name__ == '__main__':
-    create_app().run(host='127.0.0.1', port=Config.PORT, debug=False)
+    # Render requires a public bind address for its port scan and routing.
+    host = '0.0.0.0' if os.getenv('RENDER') == 'true' else '127.0.0.1'
+    create_app().run(host=host, port=Config.PORT, debug=False)

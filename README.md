@@ -27,6 +27,7 @@ Open `http://localhost:5173`. Local Flask listens only on `127.0.0.1`; the debug
 ## Deploy
 
 - Backend root: `backend`. Use a maintained Python 3.13 release and install `requirements.txt`, which uses pinned constraints from `requirements.lock.txt`. Start with `gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120`.
+- Render: set the Start Command above in the service settings and set Health Check Path to `/api/health`. Render supplies `PORT`; do not override it. If the service still uses `python app.py`, startup detects `RENDER=true` and binds to `0.0.0.0`, but Gunicorn is recommended for production.
 - Frontend root: `frontend`. Build with `npm run build`; publish `dist`. Check the backend destination in `frontend/vercel.json`.
 - Set `APP_ENV=production`, `OPENROUTER_API_KEY` and exact trusted frontend URLs in `CORS_ORIGINS`. No password or session secret is required. Public endpoints retain origin checks, input validation, bounded work and rate limits.
 - Local SQLite uses `backend/storage` by default. Hosted data needs persistent storage or `DATABASE_URL` for PostgreSQL with `sslmode=require` or stronger. Verify the host's TLS, backups, effective security headers and actual proxy chain before setting `TRUST_PROXY_COUNT`.
